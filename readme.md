@@ -4,13 +4,13 @@
 ### Run migration
 
 ```shell
-dotnet ef database update -c ApplicationDbContext
+$env:ConnectionStrings__DefaultConnection='Host=localhost;Port=4050;Database=app_db;Username=admin;Password=admin_pass'; dotnet ef database update -c ApplicationDbContext
 ```
 
 ```shell
-dotnet ef database update -c PersistedGrantDbContext
+$env:ConnectionStrings__DefaultConnection='Host=localhost;Port=4050;Database=app_db;Username=admin;Password=admin_pass'; dotnet ef database update -c PersistedGrantDbContext
 ```
 
 ```shell
-dotnet ef database update -c ConfigurationDbContext
+$env:ConnectionStrings__DefaultConnection='Host=localhost;Port=4050;Database=app_db;Username=admin;Password=admin_pass'; dotnet ef database update -c ConfigurationDbContext
 ```
