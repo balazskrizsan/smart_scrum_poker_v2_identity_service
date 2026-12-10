@@ -150,6 +150,9 @@ using (var scope = app.Services.CreateScope())
     {
         var logger = services.GetRequiredService<ILogger<Program>>();
         logger.LogError(ex, "An error occurred while migrating the database.");
+        // Fail fast: the pod gets restarted and retries the migration instead of
+        // running with an unmigrated database (e.g. ids-psql still initializing).
+        throw;
     }
 }
 
