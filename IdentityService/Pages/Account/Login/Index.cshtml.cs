@@ -88,14 +88,12 @@ public class Index(
                 clientId: context?.Client.ClientId));
             Telemetry.Metrics.UserLogin(context?.Client.ClientId, IdentityServerConstants.LocalIdentityProvider);
 
-            // only set explicit expiration here if user chooses "remember me". 
-            // otherwise we rely upon expiration configured in cookie middleware.
-            var props = new AuthenticationProperties();
-            if (LoginOptions.AllowRememberLogin && Input.RememberLogin)
+            // always issue a persistent cookie so the IDS session survives browser restarts;
+            // the lifetime is governed by the cookie middleware (40 days, sliding expiration)
+            var props = new AuthenticationProperties
             {
-                props.IsPersistent = true;
-                props.ExpiresUtc = DateTimeOffset.UtcNow.Add(LoginOptions.RememberMeLoginDuration);
-            }
+                IsPersistent = true
+            };
 
             // issue authentication cookie with subject ID and username
             var isuser = new IdentityServerUser(user.Id)

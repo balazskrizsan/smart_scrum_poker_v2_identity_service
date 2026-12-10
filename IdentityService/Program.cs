@@ -68,6 +68,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SameSite = SameSiteMode.None;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.Domain = builder.Configuration["Cookie:Domain"];
+    options.ExpireTimeSpan = TimeSpan.FromDays(30);
+    options.SlidingExpiration = true;
 });
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(Directory.GetCurrentDirectory(), "/mnt/k8s/ids-dpkeys")))
@@ -91,6 +93,8 @@ builder.Services.AddIdentityServer(options =>
         options.Events.RaiseSuccessEvents = true;
         options.IssuerUri = builder.Configuration["IdentityServer:IssuerUri"];
         options.EmitStaticAudienceClaim = false;
+        options.Authentication.CookieLifetime = TimeSpan.FromDays(30);
+        options.Authentication.CookieSlidingExpiration = true;
     })
     .AddAspNetIdentity<IdentityUser>()
     .AddInMemoryIdentityResources(Config.IdentityResources)
@@ -108,6 +112,8 @@ builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.
 {
     options.Cookie.SameSite = SameSiteMode.None;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.ExpireTimeSpan = TimeSpan.FromDays(30);
+    options.SlidingExpiration = true;
 });
 
 builder.WebHost.ConfigureKestrel(options =>

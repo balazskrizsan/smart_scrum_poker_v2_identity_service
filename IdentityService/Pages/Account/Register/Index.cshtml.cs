@@ -67,7 +67,7 @@ public class Index : PageModel
                     await _userManager.AddClaimAsync(user, new Claim("nickname", Input.Nickname));
                 }
                 
-                await _signInManager.SignInAsync(user, isPersistent: false);
+                await _signInManager.SignInAsync(user, isPersistent: true);
                 await _events.RaiseAsync(new UserLoginSuccessEvent(user.UserName, user.Id, user.UserName, clientId: null));
                 Telemetry.Metrics.UserLogin(null, IdentityServerConstants.LocalIdentityProvider);
 

@@ -33,7 +33,7 @@ public class QuicRegisterService(
                 await userManager.AddClaimAsync(user, new Claim("nickname", nickname));
             }
 
-            await signInManager.SignInAsync(user, isPersistent: false);
+            await signInManager.SignInAsync(user, isPersistent: true);
         }
 
         return (user, result);

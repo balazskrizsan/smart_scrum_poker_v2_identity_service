@@ -85,7 +85,7 @@ public class Index(
             {
                 await registerService.ConfirmEmailAsync(user);
                 await registerService.CleanupDuplicateUsersAsync(user);
-                await signInManager.SignInAsync(user, isPersistent: false);
+                await signInManager.SignInAsync(user, isPersistent: true);
                 await events.RaiseAsync(new UserLoginSuccessEvent("N/A", user.Id, "N/A", clientId: null));
                 Telemetry.Metrics.UserLogin(null, IdentityServerConstants.LocalIdentityProvider);
 

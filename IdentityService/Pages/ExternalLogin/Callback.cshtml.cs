@@ -83,7 +83,7 @@ public class Callback : PageModel
         // for the specific protocols used and store them in the local auth cookie.
         // this is typically used to store data needed for signout from those protocols.
         var additionalLocalClaims = new List<Claim>();
-        var localSignInProps = new AuthenticationProperties();
+        var localSignInProps = new AuthenticationProperties { IsPersistent = true };
         CaptureExternalLoginContext(result, additionalLocalClaims, localSignInProps);
 
         // issue authentication cookie for user

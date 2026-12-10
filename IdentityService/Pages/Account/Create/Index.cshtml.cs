@@ -2,6 +2,7 @@ using Duende.IdentityServer;
 using Duende.IdentityServer.Models;
 using Duende.IdentityServer.Services;
 using Duende.IdentityServer.Test;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -81,7 +82,7 @@ public class Index : PageModel
                 DisplayName = user.Username
             };
 
-            await HttpContext.SignInAsync(isuser);
+            await HttpContext.SignInAsync(isuser, new AuthenticationProperties { IsPersistent = true });
 
             if (context != null)
             {
