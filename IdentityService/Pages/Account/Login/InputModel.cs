@@ -10,5 +10,6 @@ public class InputModel
     public string? Password { get; set; }
     public bool RememberLogin { get; set; }
     public string? ReturnUrl { get; set; }
+    public string? FrontendReturnUrl { get; set; }
     public string? Button { get; set; }
 }

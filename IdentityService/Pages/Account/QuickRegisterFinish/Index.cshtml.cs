@@ -2,9 +2,11 @@ using Duende.IdentityServer.Services;
 using IdentityServer.Services;
 using IdentityService.Services;
 using Microsoft.AspNetCore.Authorization;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace IdentityService.Pages.Account.QuickRegisterFinish;
 
@@ -82,7 +84,14 @@ public class Index(
                 await registerService.ConfirmEmailAsync(user);
                 await registerService.CleanupDuplicateUsersAsync(user);
 
-                return RedirectToPage("/Account/Login/Index", new { passwordSet = true });
+                string? frontendReturnUrl = null;
+                if (validationResult.Claims.TryGetValue("frontend_url", out var frontendUrl) &&
+                    !string.IsNullOrWhiteSpace(frontendUrl))
+                {
+                    frontendReturnUrl = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(frontendUrl));
+                }
+
+                return RedirectToPage("/Account/Login/Index", new { passwordSet = true, frontendReturnUrl });
             }
 
             foreach (var error in result.Errors)

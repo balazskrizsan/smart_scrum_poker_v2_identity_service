@@ -1,3 +1,4 @@
+using System.Text;
 using Duende.IdentityServer;
 using Duende.IdentityServer.Events;
 using Duende.IdentityServer.Models;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.WebUtilities;
 using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 namespace IdentityService.Pages.Login;
@@ -32,11 +34,12 @@ public class Index(
 
     [BindProperty] public QuickRegisterInputModel QuickRegisterInput { get; set; } = default!;
 
-    public async Task<IActionResult> OnGet(string? returnUrl, bool passwordSet = false)
+    public async Task<IActionResult> OnGet(string? returnUrl, bool passwordSet = false, string? frontendReturnUrl = null)
     {
         logger.LogInformation("[Login OnGet] ReturnUrl: {ReturnUrl}", returnUrl);
         var modelData = await loginModelBuilderService.BuildModelAsync(returnUrl);
         Input = modelData.Input;
+        Input.FrontendReturnUrl = frontendReturnUrl;
         QuickRegisterInput = modelData.QuickRegisterInput;
         View = modelData.View;
         View.PasswordSet = passwordSet;
@@ -105,6 +108,14 @@ public class Index(
             };
 
             await HttpContext.SignInAsync(isuser, props);
+
+            // quick register completion flow: redirect to the frontend URL carried from the completion token
+            var frontendUrl = DecodeFrontendReturnUrl(Input.FrontendReturnUrl);
+            if (frontendUrl != null)
+            {
+                logger.LogInformation("[LocalLogin] Redirecting to frontend URL: {FrontendUrl}", frontendUrl);
+                return Redirect(frontendUrl);
+            }
 
             // If ReturnUrl contains /connect/authorize/callback, it's invalid - fix it
             string returnUrl = Input.ReturnUrl;
@@ -190,7 +201,15 @@ public class Index(
             };
 
             await HttpContext.SignInAsync(isuser);
-            await quicRegisterService.TrySendCompleteRegistrationToken(user, context?.RedirectUri);
+
+            // the frontend claim should point to the app root, not the client redirect endpoint (e.g. auth-callback)
+            string? frontendRootUrl = null;
+            if (Uri.TryCreate(context?.RedirectUri, UriKind.Absolute, out var redirectUri))
+            {
+                frontendRootUrl = redirectUri.GetLeftPart(UriPartial.Authority);
+            }
+
+            await quicRegisterService.TrySendCompleteRegistrationToken(user, frontendRootUrl);
 
             logger.LogInformation("[QuickReg] User created and signed in. Context: {HasContext}, ReturnUrl: {ReturnUrl}", context != null, QuickRegisterInput.ReturnUrl);
 
@@ -237,10 +256,36 @@ public class Index(
         return await BuildAndReturnPageAsync(QuickRegisterInput.ReturnUrl);
     }
 
+    private string? DecodeFrontendReturnUrl(string? encoded)
+    {
+        if (string.IsNullOrWhiteSpace(encoded))
+        {
+            return null;
+        }
+
+        try
+        {
+            var url = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(encoded));
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                return url;
+            }
+        }
+        catch (FormatException)
+        {
+        }
+
+        logger.LogWarning("[LocalLogin] Invalid frontendReturnUrl value, ignoring");
+        return null;
+    }
+
     private async Task<IActionResult> BuildAndReturnPageAsync(string? returnUrl)
     {
+        var frontendReturnUrl = Input?.FrontendReturnUrl;
         var modelData = await loginModelBuilderService.BuildModelAsync(returnUrl);
         Input = modelData.Input;
+        Input.FrontendReturnUrl = frontendReturnUrl;
         QuickRegisterInput = modelData.QuickRegisterInput;
         View = modelData.View;
 
