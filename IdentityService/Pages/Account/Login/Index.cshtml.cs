@@ -32,13 +32,14 @@ public class Index(
 
     [BindProperty] public QuickRegisterInputModel QuickRegisterInput { get; set; } = default!;
 
-    public async Task<IActionResult> OnGet(string? returnUrl)
+    public async Task<IActionResult> OnGet(string? returnUrl, bool passwordSet = false)
     {
         logger.LogInformation("[Login OnGet] ReturnUrl: {ReturnUrl}", returnUrl);
         var modelData = await loginModelBuilderService.BuildModelAsync(returnUrl);
         Input = modelData.Input;
         QuickRegisterInput = modelData.QuickRegisterInput;
         View = modelData.View;
+        View.PasswordSet = passwordSet;
 
         if (View.IsExternalLoginOnly)
         {

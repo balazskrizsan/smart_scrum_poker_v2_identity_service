@@ -1,5 +1,3 @@
-using Duende.IdentityServer;
-using Duende.IdentityServer.Events;
 using Duende.IdentityServer.Services;
 using IdentityServer.Services;
 using IdentityService.Services;
@@ -13,9 +11,7 @@ namespace IdentityService.Pages.Account.QuickRegisterFinish;
 [SecurityHeaders]
 [AllowAnonymous]
 public class Index(
-    IEventService events,
     UserManager<IdentityUser> userManager,
-    SignInManager<IdentityUser> signInManager,
     ITokenValidationService tokenValidationService,
     RegisterService registerService)
     : PageModel
@@ -85,11 +81,8 @@ public class Index(
             {
                 await registerService.ConfirmEmailAsync(user);
                 await registerService.CleanupDuplicateUsersAsync(user);
-                await signInManager.SignInAsync(user, isPersistent: true);
-                await events.RaiseAsync(new UserLoginSuccessEvent("N/A", user.Id, "N/A", clientId: null));
-                Telemetry.Metrics.UserLogin(null, IdentityServerConstants.LocalIdentityProvider);
 
-                return Redirect("~/");
+                return RedirectToPage("/Account/Login/Index", new { passwordSet = true });
             }
 
             foreach (var error in result.Errors)
