@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Duende.IdentityServer;
 using Duende.IdentityServer.Events;
 using Duende.IdentityServer.Services;
+using IdentityService.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,7 @@ public class Index : PageModel
     private readonly SignInManager<IdentityUser> _signInManager;
     private readonly IIdentityServerInteractionService _interaction;
     private readonly IEventService _events;
+    private readonly IUserLookupService _userLookupService;
 
     public ViewModel View { get; set; } = default!;
         
@@ -27,12 +29,14 @@ public class Index : PageModel
         IIdentityServerInteractionService interaction,
         IEventService events,
         UserManager<IdentityUser> userManager,
-        SignInManager<IdentityUser> signInManager)
+        SignInManager<IdentityUser> signInManager,
+        IUserLookupService userLookupService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _interaction = interaction;
         _events = events;
+        _userLookupService = userLookupService;
     }
 
     public async Task<IActionResult> OnGet(string? returnUrl)
@@ -49,6 +53,13 @@ public class Index : PageModel
     {
         if (ModelState.IsValid)
         {
+            // block registration if the email already belongs to an activated account
+            if (await _userLookupService.FindUserByEmailAsync(Input.Email!) != null)
+            {
+                ModelState.AddModelError(string.Empty, "This e-mail address is already registered. Please log in or use a different e-mail address.");
+                return Page();
+            }
+
             var generatedUsername = GenerateUsernameWithTimestamp(Input.Nickname);
 
             var user = new IdentityUser

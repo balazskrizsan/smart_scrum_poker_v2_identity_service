@@ -11,20 +11,20 @@ public class UserInputValidationService
     {
         var result = new ValidationResult();
 
-        // Clear only local account related validation errors
-        modelState.Remove(nameof(InputModel.Email));
-        modelState.Remove(nameof(InputModel.Password));
+        // The two forms (login / quick register) are validated independently: drop every
+        // model-binding-time error (both forms), then re-validate the login form from scratch.
+        modelState.Clear();
 
         // Validate required fields
         if (string.IsNullOrWhiteSpace(input.Email))
         {
-            modelState.AddModelError(nameof(InputModel.Email), "Email is required");
+            modelState.AddModelError("Input.Email", "Email is required");
             result.IsValid = false;
         }
 
         if (string.IsNullOrWhiteSpace(input.Password))
         {
-            modelState.AddModelError(nameof(InputModel.Password), "Password is required");
+            modelState.AddModelError("Input.Password", "Password is required");
             result.IsValid = false;
         }
 
@@ -34,7 +34,7 @@ public class UserInputValidationService
             var emailAttribute = new EmailAddressAttribute();
             if (!emailAttribute.IsValid(input.Email))
             {
-                modelState.AddModelError(nameof(InputModel.Email), "Invalid email format");
+                modelState.AddModelError("Input.Email", "Invalid email format");
                 result.IsValid = false;
             }
         }
@@ -42,7 +42,7 @@ public class UserInputValidationService
         // Validate password length (minimum 6 characters)
         if (!string.IsNullOrWhiteSpace(input.Password) && input.Password.Length < 6)
         {
-            modelState.AddModelError(nameof(InputModel.Password), "Password must be at least 6 characters long");
+            modelState.AddModelError("Input.Password", "Password must be at least 6 characters long");
             result.IsValid = false;
         }
 
@@ -53,15 +53,14 @@ public class UserInputValidationService
     {
         var result = new ValidationResult();
 
-        // Clear only quick register related validation errors
-        modelState.Remove(nameof(QuickRegisterInputModel.Name));
-        modelState.Remove(nameof(QuickRegisterInputModel.Email));
-        modelState.Remove(nameof(QuickRegisterInputModel.Nickname));
+        // The two forms (login / quick register) are validated independently: drop every
+        // model-binding-time error (both forms), then re-validate the quick register form from scratch.
+        modelState.Clear();
 
         // Validate required name field
         if (string.IsNullOrWhiteSpace(input.Name))
         {
-            modelState.AddModelError(nameof(QuickRegisterInputModel.Name), "A név megadása kötelező");
+            modelState.AddModelError("QuickRegisterInput.Name", "Name is required");
             result.IsValid = false;
         }
 
@@ -71,22 +70,34 @@ public class UserInputValidationService
             var emailAttribute = new EmailAddressAttribute();
             if (!emailAttribute.IsValid(input.Email))
             {
-                modelState.AddModelError(nameof(QuickRegisterInputModel.Email), "Invalid e-mail address");
+                modelState.AddModelError("QuickRegisterInput.Email", "Invalid e-mail address");
                 result.IsValid = false;
             }
+        }
+
+        // Validate nickname (required, min 2 characters)
+        if (string.IsNullOrWhiteSpace(input.Nickname))
+        {
+            modelState.AddModelError("QuickRegisterInput.Nickname", "Nick is required");
+            result.IsValid = false;
+        }
+        else if (input.Nickname.Trim().Length < 2)
+        {
+            modelState.AddModelError("QuickRegisterInput.Nickname", "Nick must be at least 2 characters long");
+            result.IsValid = false;
         }
 
         // Validate nickname length if provided (max 50 characters)
         if (!string.IsNullOrWhiteSpace(input.Nickname) && input.Nickname.Length > 50)
         {
-            modelState.AddModelError(nameof(QuickRegisterInputModel.Nickname), "Nickname cannot be longer than 50 characters");
+            modelState.AddModelError("QuickRegisterInput.Nickname", "Nickname cannot be longer than 50 characters");
             result.IsValid = false;
         }
 
         // Validate name length (max 100 characters)
         if (!string.IsNullOrWhiteSpace(input.Name) && input.Name.Length > 100)
         {
-            modelState.AddModelError(nameof(QuickRegisterInputModel.Name), "Name cannot be longer than 100 characters");
+            modelState.AddModelError("QuickRegisterInput.Name", "Name cannot be longer than 100 characters");
             result.IsValid = false;
         }
 

@@ -182,6 +182,14 @@ public class Index(
             return await BuildAndReturnPageAsync(QuickRegisterInput.ReturnUrl);
         }
 
+        // block registration if the email already belongs to an activated account
+        if (!string.IsNullOrWhiteSpace(QuickRegisterInput.Email) &&
+            await userLookupService.FindUserByEmailAsync(QuickRegisterInput.Email) != null)
+        {
+            ModelState.AddModelError("QuickRegisterInput.Email", "This e-mail address is already registered. Please log in or use a different e-mail address.");
+            return await BuildAndReturnPageAsync(QuickRegisterInput.ReturnUrl);
+        }
+
         // Create user using the quick register service
         var (user, result) = await quicRegisterService.CreateQuickUserAsync(
             QuickRegisterInput.Name,
@@ -283,10 +291,19 @@ public class Index(
     private async Task<IActionResult> BuildAndReturnPageAsync(string? returnUrl)
     {
         var frontendReturnUrl = Input?.FrontendReturnUrl;
+        var submittedEmail = Input?.Email;
+        var submittedNickname = QuickRegisterInput?.Nickname;
+        var submittedQuickRegisterEmail = QuickRegisterInput?.Email;
+
         var modelData = await loginModelBuilderService.BuildModelAsync(returnUrl);
         Input = modelData.Input;
         Input.FrontendReturnUrl = frontendReturnUrl;
         QuickRegisterInput = modelData.QuickRegisterInput;
+
+        // preserve submitted values so the user can fix them instead of retyping
+        Input.Email = submittedEmail;
+        QuickRegisterInput.Nickname = submittedNickname;
+        QuickRegisterInput.Email = submittedQuickRegisterEmail;
         View = modelData.View;
 
         return Page();
