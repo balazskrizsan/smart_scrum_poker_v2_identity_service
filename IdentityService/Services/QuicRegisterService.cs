@@ -53,21 +53,33 @@ public class QuicRegisterService(
         return new string(password) + "aA_-%!123";
     }
 
-    public async Task TrySendCompleteRegistrationToken(IdentityUser user)
+    public async Task TrySendCompleteRegistrationToken(IdentityUser user, string? frontendUrl = null)
     {
         if (user.Email.IsNullOrEmpty())
         {
             return;
         }
 
+        var claims = new Dictionary<string, string>()
+        {
+            { "user_id", user.Id },
+            { "user_email", user.Email },
+        };
+
+        Dictionary<string, string>? dataClaims = null;
+        if (!string.IsNullOrWhiteSpace(frontendUrl))
+        {
+            dataClaims = new Dictionary<string, string>()
+            {
+                { "frontend_url", frontendUrl }
+            };
+        }
+
         var quickRegFinish = await tokenGeneratorService.GenerateClientCredentialsTokenAsync(
             "smart_scrum_poker_ids_quick_register_finish",
             "user.quick_register.finish",
-            new Dictionary<string, string>()
-            {
-                { "user_id", user.Id },
-                { "user_email", user.Email },
-            }
+            claims,
+            dataClaims
         );
         var issuerUri = configuration["IdentityServer:IssuerUri"];
         var completeRegistrationUrl =

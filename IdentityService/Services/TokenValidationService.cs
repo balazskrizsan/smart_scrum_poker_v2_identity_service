@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Text.Json;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -7,7 +8,7 @@ namespace IdentityServer.Services;
 
 public interface ITokenValidationService
 {
-    Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId);
+    Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId, Dictionary<string, string>? claimMap = null);
 }
 
 public class TokenValidationService : ITokenValidationService
@@ -24,7 +25,7 @@ public class TokenValidationService : ITokenValidationService
             new OpenIdConnectConfigurationRetriever());
     }
 
-    public async Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId)
+    public async Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId, Dictionary<string, string>? claimMap = null)
     {
         try
         {
@@ -61,13 +62,34 @@ public class TokenValidationService : ITokenValidationService
                 return new TokenValidationResult { IsValid = false, ErrorMessage = "Client mismatch" };
             }
 
+            var tokenData = new Dictionary<string, string>();
+            var dataClaim = principal.FindFirst("data")?.Value;
+            if (!string.IsNullOrWhiteSpace(dataClaim))
+            {
+                tokenData = JsonSerializer.Deserialize<Dictionary<string, string>>(dataClaim) ??
+                            new Dictionary<string, string>();
+            }
+
+            var extractedClaims = new Dictionary<string, string>();
+            if (claimMap != null)
+            {
+                foreach (var mapping in claimMap)
+                {
+                    if (tokenData.TryGetValue(mapping.Key, out var value))
+                    {
+                        extractedClaims[mapping.Value] = value;
+                    }
+                }
+            }
+
             return new TokenValidationResult
             {
                 IsValid = true,
                 UserId = userIdClaim,
                 Email = userEmailClaim,
                 ClientId = clientClaim,
-                Scope = scopeClaim
+                Scope = scopeClaim,
+                Claims = extractedClaims
             };
         }
         catch (Exception ex)
@@ -86,4 +108,5 @@ public class TokenValidationResult
     public string? Email { get; set; }
     public string? ClientId { get; set; }
     public string? Scope { get; set; }
+    public Dictionary<string, string> Claims { get; set; } = new();
 }

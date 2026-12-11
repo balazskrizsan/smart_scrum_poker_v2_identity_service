@@ -96,7 +96,11 @@ public class Index(
 
     private async Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId)
     {
-        var validationResult = await tokenValidationService.ValidateTokenAsync(token, clientId);
+        var validationResult = await tokenValidationService.ValidateTokenAsync(token, clientId,
+            new Dictionary<string, string>
+            {
+                { "frontend_url", "frontend_url" }
+            });
 
         if (!validationResult.IsValid)
         {

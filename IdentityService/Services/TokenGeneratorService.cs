@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Duende.IdentityServer.Extensions;
 using Duende.IdentityServer.Models;
 using Duende.IdentityServer.Services;
@@ -14,7 +15,7 @@ public class TokenGeneratorService(
     IConfiguration configuration
 )
 {
-    public async Task<string> GenerateClientCredentialsTokenAsync(string clientId, string scope, Dictionary<string, string>? additionalClaims = null)
+    public async Task<string> GenerateClientCredentialsTokenAsync(string clientId, string scope, Dictionary<string, string>? additionalClaims = null, Dictionary<string, string>? dataClaims = null)
     {
         var client = await clientStore.FindEnabledClientByIdAsync(clientId);
         if (client == null)
@@ -78,6 +79,11 @@ public class TokenGeneratorService(
             {
                 token.Claims.Add(new Claim(claim.Key, claim.Value));
             }
+        }
+
+        if (dataClaims is { Count: > 0 })
+        {
+            token.Claims.Add(new Claim("data", JsonSerializer.Serialize(dataClaims)));
         }
 
         return await tokenService.CreateSecurityTokenAsync(token);

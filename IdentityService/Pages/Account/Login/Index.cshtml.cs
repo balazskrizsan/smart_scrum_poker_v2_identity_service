@@ -58,7 +58,9 @@ public class Index(
         // Handle QuickRegister button
         if (QuickRegisterInput.Button == "quickregister")
         {
-            return await HandleQuickRegisterAsync(context);
+            // the quick register form posts its own ReturnUrl, so the context must be resolved from it
+            var quickRegContext = await interaction.GetAuthorizationContextAsync(QuickRegisterInput.ReturnUrl);
+            return await HandleQuickRegisterAsync(quickRegContext);
         }
 
         if (Input.Button == "login")
@@ -188,7 +190,7 @@ public class Index(
             };
 
             await HttpContext.SignInAsync(isuser);
-            await quicRegisterService.TrySendCompleteRegistrationToken(user);
+            await quicRegisterService.TrySendCompleteRegistrationToken(user, context?.RedirectUri);
 
             logger.LogInformation("[QuickReg] User created and signed in. Context: {HasContext}, ReturnUrl: {ReturnUrl}", context != null, QuickRegisterInput.ReturnUrl);
 
