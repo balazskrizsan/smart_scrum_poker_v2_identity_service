@@ -103,6 +103,10 @@ builder.Services.AddIdentityServer(options =>
     .AddInMemoryClients(Config.Clients(builder.Configuration))
     .AddOperationalStore(options => options.ConfigureDbContext = db => db.UseNpgsql(connectionString));
 
+// Atlassian (Jira) external login — endpoints/credentials come from the Atlassian:* config keys
+// (see Services/AtlassianAuthenticationExtensions.cs)
+builder.Services.AddAuthentication().AddAtlassian(builder.Configuration);
+
 builder.Services.Configure<IdentityServerOptions>(options =>
 {
     options.Authentication.CookieSameSiteMode = SameSiteMode.None;
@@ -114,6 +118,13 @@ builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.ExpireTimeSpan = TimeSpan.FromDays(30);
     options.SlidingExpiration = true;
+});
+
+builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.ExternalCookieAuthenticationScheme, options =>
+{
+    // same posture as the OAuth correlation cookie (which round-trips fine across the Atlassian redirect)
+    options.Cookie.SameSite = SameSiteMode.None;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
 });
 
 builder.WebHost.ConfigureKestrel(options =>

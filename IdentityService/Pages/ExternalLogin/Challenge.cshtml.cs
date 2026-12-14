@@ -17,7 +17,7 @@ public class Challenge : PageModel
         _interactionService = interactionService;
     }
 
-    public IActionResult OnGet(string scheme, string? returnUrl)
+    public IActionResult OnGet(string scheme, string? returnUrl, string? prompt)
     {
         if (string.IsNullOrEmpty(returnUrl)) returnUrl = "~/";
 
@@ -28,7 +28,7 @@ public class Challenge : PageModel
             throw new ArgumentException("invalid return URL");
         }
 
-        // start challenge and roundtrip the return URL and scheme 
+        // start challenge and roundtrip the return URL and scheme
         var props = new AuthenticationProperties
         {
             RedirectUri = Url.Page("/externallogin/callback"),
@@ -39,6 +39,12 @@ public class Challenge : PageModel
                 { "scheme", scheme },
             }
         };
+
+        // optional OAuth prompt override (e.g. "consent" retry after a rejected silent flow)
+        if (!string.IsNullOrEmpty(prompt))
+        {
+            props.Items["prompt"] = prompt;
+        }
 
         return Challenge(props, scheme);
     }

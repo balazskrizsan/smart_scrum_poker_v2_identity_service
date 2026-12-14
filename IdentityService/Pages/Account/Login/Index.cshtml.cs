@@ -36,7 +36,6 @@ public class Index(
 
     public async Task<IActionResult> OnGet(string? returnUrl, bool passwordSet = false, string? frontendReturnUrl = null)
     {
-        logger.LogInformation("[Login OnGet] ReturnUrl: {ReturnUrl}", returnUrl);
         var modelData = await loginModelBuilderService.BuildModelAsync(returnUrl);
         Input = modelData.Input;
         Input.FrontendReturnUrl = frontendReturnUrl;

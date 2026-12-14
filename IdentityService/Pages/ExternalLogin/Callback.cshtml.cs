@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Duende.IdentityModel;
 using Duende.IdentityServer;
 using Duende.IdentityServer.Events;
@@ -46,12 +47,6 @@ public class Callback : PageModel
         var externalUser = result.Principal ??
             throw new InvalidOperationException("External authentication produced a null Principal");
 
-        if (_logger.IsEnabled(LogLevel.Debug))
-        {
-            var externalClaims = externalUser.Claims.Select(c => $"{c.Type}: {c.Value}");
-            _logger.ExternalClaims(externalClaims);
-        }
-
         // lookup our user and external provider info
         // try to determine the unique id of the external user (issued by the provider)
         // the most common claim type for that are the sub claim and the NameIdentifier
@@ -67,16 +62,38 @@ public class Callback : PageModel
         var user = await _userManager.FindByLoginAsync(provider, providerUserId);
         if (user == null)
         {
-            // this might be where you might initiate a custom workflow for user registration
-            // in this sample we don't show how that would be done, as our sample implementation
-            // simply auto-provisions new external user
-            //
-            // remove the user id claim so we don't include it as an extra claim if/when we provision the user
-            var claims = externalUser.Claims.ToList();
-            claims.Remove(userIdClaim);
-            user = new IdentityUser(Guid.NewGuid().ToString());
-            await _userManager.CreateAsync(user);
+            // auto-provision the new external user with the Atlassian profile data
+            var displayName = externalUser.FindFirst(ClaimTypes.Name)?.Value
+                              ?? externalUser.FindFirst("nickname")?.Value
+                              ?? "atlassian-user";
+            var email = externalUser.FindFirst(ClaimTypes.Email)?.Value;
+
+            // ASP.NET Identity only allows a-zA-Z0-9@.-_+ in usernames by default; Atlassian display names
+            // usually contain spaces/accents and the account_id contains a colon, so sanitize both paths
+            user = new IdentityUser(SanitizeUserName(email ?? displayName))
+            {
+                Email = email,
+                EmailConfirmed = email != null // Atlassian already verified it
+            };
+
+            var createResult = await _userManager.CreateAsync(user);
+            if (!createResult.Succeeded)
+            {
+                // username collision -> fall back to a unique sanitized username
+                user.UserName = SanitizeUserName($"{displayName}-{providerUserId}");
+                var retryResult = await _userManager.CreateAsync(user);
+                if (!retryResult.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        $"External user provisioning failed: {string.Join(", ", retryResult.Errors.Select(e => e.Description))}"
+                    );
+                }
+            }
+
             await _userManager.AddLoginAsync(user, new UserLoginInfo(provider, providerUserId, provider));
+
+            // store the Jira display name as nickname claim so /api/userinfo returns it to the poker app
+            await _userManager.AddClaimAsync(user, new Claim("nickname", displayName));
         }
 
         // this allows us to collect any additional claims or properties
@@ -95,6 +112,7 @@ public class Callback : PageModel
         };
 
         await HttpContext.SignInAsync(isuser, localSignInProps);
+        _logger.LogInformation("[ExternalLogin] {Provider} login: {UserName} ({UserId})", provider, user.UserName, user.Id);
 
         // delete temporary cookie used during external authentication
         await HttpContext.SignOutAsync(IdentityServerConstants.ExternalCookieAuthenticationScheme);
@@ -118,6 +136,12 @@ public class Callback : PageModel
         }
 
         return Redirect(returnUrl);
+    }
+
+    private static string SanitizeUserName(string input)
+    {
+        var cleaned = Regex.Replace(input, "[^a-zA-Z0-9@.\\-_+]", "_");
+        return string.IsNullOrEmpty(cleaned) ? "user" : cleaned;
     }
 
     // if the external login is OIDC-based, there are certain things we need to preserve to make logout work
