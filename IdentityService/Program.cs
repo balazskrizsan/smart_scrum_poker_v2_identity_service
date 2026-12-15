@@ -85,6 +85,10 @@ builder.Services.AddScoped<IExternalProviderService, ExternalProviderService>();
 builder.Services.AddScoped<IUserLookupService, UserLookupService>();
 builder.Services.AddScoped<ILoginModelBuilderService, LoginModelBuilderService>();
 builder.Services.AddScoped<INicknameService, NicknameService>();
+builder.Services.AddScoped<IAuthorizationRedirectService, AuthorizationRedirectService>();
+builder.Services.AddScoped<ISignInOrchestrationService, SignInOrchestrationService>();
+builder.Services.AddScoped<IQuickRegisterCompletionService, QuickRegisterCompletionService>();
+builder.Services.AddScoped<ILogoutService, LogoutService>();
 builder.Services.AddIdentityServer(options =>
     {
         options.Events.RaiseErrorEvents = true;

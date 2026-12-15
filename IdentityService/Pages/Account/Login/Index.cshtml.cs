@@ -1,15 +1,12 @@
-using System.Text;
 using Duende.IdentityServer;
 using Duende.IdentityServer.Events;
 using Duende.IdentityServer.Models;
 using Duende.IdentityServer.Services;
 using IdentityService.Services;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.AspNetCore.WebUtilities;
 using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 namespace IdentityService.Pages.Login;
@@ -24,6 +21,8 @@ public class Index(
     QuicRegisterService quicRegisterService,
     ILoginModelBuilderService loginModelBuilderService,
     IUserLookupService userLookupService,
+    ISignInOrchestrationService signInOrchestrationService,
+    IAuthorizationRedirectService authorizationRedirectService,
     ILogger<Index> logger
 )
     : PageModel
@@ -89,70 +88,30 @@ public class Index(
         if (user != null && (await signInManager.CheckPasswordSignInAsync(user, Input.Password, false)) ==
             SignInResult.Success)
         {
-            await events.RaiseAsync(new UserLoginSuccessEvent(user.UserName, user.Id, user.UserName,
-                clientId: context?.Client.ClientId));
-            Telemetry.Metrics.UserLogin(context?.Client.ClientId, IdentityServerConstants.LocalIdentityProvider);
-
-            // always issue a persistent cookie so the IDS session survives browser restarts;
-            // the lifetime is governed by the cookie middleware (40 days, sliding expiration)
-            var props = new AuthenticationProperties
-            {
-                IsPersistent = true
-            };
-
-            // issue authentication cookie with subject ID and username
-            var isuser = new IdentityServerUser(user.Id)
-            {
-                DisplayName = user.UserName
-            };
-
-            await HttpContext.SignInAsync(isuser, props);
+            await signInOrchestrationService.SignInWithIdentityServerCookieAsync(HttpContext, user,
+                context?.Client.ClientId);
 
             // quick register completion flow: redirect to the frontend URL carried from the completion token
-            var frontendUrl = DecodeFrontendReturnUrl(Input.FrontendReturnUrl);
-            if (frontendUrl != null)
+            if (!string.IsNullOrWhiteSpace(Input.FrontendReturnUrl))
             {
-                logger.LogInformation("[LocalLogin] Redirecting to frontend URL: {FrontendUrl}", frontendUrl);
-                return Redirect(frontendUrl);
+                var frontendUrl = FrontendReturnUrlCodec.Decode(Input.FrontendReturnUrl);
+                if (frontendUrl != null)
+                {
+                    logger.LogInformation("[LocalLogin] Redirecting to frontend URL: {FrontendUrl}", frontendUrl);
+                    return Redirect(frontendUrl);
+                }
+
+                logger.LogWarning("[LocalLogin] Invalid frontendReturnUrl value, ignoring");
             }
 
             // If ReturnUrl contains /connect/authorize/callback, it's invalid - fix it
-            string returnUrl = Input.ReturnUrl;
-            if (!string.IsNullOrEmpty(returnUrl) && returnUrl.Contains("/connect/authorize/callback"))
+            var returnUrl = authorizationRedirectService.NormalizeAuthorizeCallbackReturnUrl(Input.ReturnUrl);
+            if (returnUrl != Input.ReturnUrl)
             {
-                returnUrl = returnUrl.Replace("/connect/authorize/callback", "/connect/authorize");
                 logger.LogInformation("[LocalLogin] Fixed invalid ReturnUrl from {OriginalReturnUrl} to {FixedReturnUrl}", Input.ReturnUrl, returnUrl);
             }
 
-            if (context != null)
-            {
-                // This "can't happen", because if the ReturnUrl was null, then the context would be null
-                ArgumentNullException.ThrowIfNull(returnUrl, nameof(returnUrl));
-
-                if (context.IsNativeClient())
-                {
-                    // The client is native, so this change in how to
-                    // return the response is for better UX for the end user.
-                    return this.LoadingPage(returnUrl);
-                }
-
-                // we can trust model.ReturnUrl since GetAuthorizationContextAsync returned non-null
-                return Redirect(returnUrl);
-            }
-
-            // request for a local page
-            if (Url.IsLocalUrl(returnUrl))
-            {
-                return Redirect(returnUrl);
-            }
-
-            if (string.IsNullOrEmpty(returnUrl))
-            {
-                return Redirect("~/");
-            }
-
-            // user might have clicked on a malicious link - should be logged
-            throw new ArgumentException("invalid return URL");
+            return authorizationRedirectService.ResolvePostSignInRedirect(context, returnUrl).ToActionResult(this);
         }
 
         const string error = "invalid credentials";
@@ -170,7 +129,7 @@ public class Index(
         // Generate name if not provided
         if (string.IsNullOrWhiteSpace(QuickRegisterInput.Name))
         {
-            QuickRegisterInput.Name = quicRegisterService.GenerateNicknameWithTimestamp(QuickRegisterInput.Nickname);
+            QuickRegisterInput.Name = UsernameGenerator.GenerateWithTimestamp(QuickRegisterInput.Nickname);
         }
 
         // Validate input using the validation service
@@ -197,17 +156,8 @@ public class Index(
 
         if (result.Succeeded)
         {
-            await events.RaiseAsync(
-                new UserLoginSuccessEvent("N/A", user.Id, "N/A", clientId: context?.Client.ClientId)
-            );
-            Telemetry.Metrics.UserLogin(context?.Client.ClientId, IdentityServerConstants.LocalIdentityProvider);
-
-            var isuser = new IdentityServerUser(user.Id)
-            {
-                DisplayName = user.UserName
-            };
-
-            await HttpContext.SignInAsync(isuser);
+            await signInOrchestrationService.SignInWithIdentityServerCookieAsync(HttpContext, user!,
+                context?.Client.ClientId, isPersistent: false, eventUserName: "N/A");
 
             // the frontend claim should point to the app root, not the client redirect endpoint (e.g. auth-callback)
             string? frontendRootUrl = null;
@@ -224,34 +174,12 @@ public class Index(
             if (!string.IsNullOrEmpty(QuickRegisterInput.ReturnUrl) && QuickRegisterInput.ReturnUrl.StartsWith("/connect/authorize/callback"))
             {
                 // Extract the original authorize parameters and redirect to /connect/authorize
-                var returnUrl = QuickRegisterInput.ReturnUrl.Replace("/connect/authorize/callback", "/connect/authorize");
+                var returnUrl = authorizationRedirectService.NormalizeAuthorizeCallbackReturnUrl(QuickRegisterInput.ReturnUrl);
                 logger.LogInformation("[QuickReg] Redirecting to authorize endpoint: {ReturnUrl}", returnUrl);
-                return Redirect(returnUrl);
+                return Redirect(returnUrl!);
             }
 
-            if (context != null)
-            {
-                ArgumentNullException.ThrowIfNull(QuickRegisterInput.ReturnUrl, nameof(QuickRegisterInput.ReturnUrl));
-
-                if (context.IsNativeClient())
-                {
-                    return this.LoadingPage(QuickRegisterInput.ReturnUrl);
-                }
-
-                return Redirect(QuickRegisterInput.ReturnUrl);
-            }
-
-            if (Url.IsLocalUrl(QuickRegisterInput.ReturnUrl))
-            {
-                return Redirect(QuickRegisterInput.ReturnUrl);
-            }
-
-            if (string.IsNullOrEmpty(QuickRegisterInput.ReturnUrl))
-            {
-                return Redirect("~/");
-            }
-
-            throw new ArgumentException("invalid return URL");
+            return authorizationRedirectService.ResolvePostSignInRedirect(context, QuickRegisterInput.ReturnUrl).ToActionResult(this);
         }
 
         foreach (var error in result.Errors)
@@ -261,30 +189,6 @@ public class Index(
 
         // If we got here, something failed, redisplay form
         return await BuildAndReturnPageAsync(QuickRegisterInput.ReturnUrl);
-    }
-
-    private string? DecodeFrontendReturnUrl(string? encoded)
-    {
-        if (string.IsNullOrWhiteSpace(encoded))
-        {
-            return null;
-        }
-
-        try
-        {
-            var url = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(encoded));
-            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
-                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-            {
-                return url;
-            }
-        }
-        catch (FormatException)
-        {
-        }
-
-        logger.LogWarning("[LocalLogin] Invalid frontendReturnUrl value, ignoring");
-        return null;
     }
 
     private async Task<IActionResult> BuildAndReturnPageAsync(string? returnUrl)

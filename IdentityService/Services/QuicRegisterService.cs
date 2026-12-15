@@ -100,9 +100,6 @@ public class QuicRegisterService(
 
     public string GenerateNicknameWithTimestamp(string nickname)
     {
-        var now = DateTime.Now;
-        var timestamp = now.ToString("yyyyMMdd_HHmmss");
-
-        return $"{nickname}_{timestamp}";
+        return UsernameGenerator.GenerateWithTimestamp(nickname);
     }
 }

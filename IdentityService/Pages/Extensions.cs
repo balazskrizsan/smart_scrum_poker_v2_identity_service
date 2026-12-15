@@ -1,4 +1,5 @@
 using Duende.IdentityServer.Models;
+using IdentityService.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -24,6 +25,22 @@ public static class Extensions
     {
         return !context.RedirectUri.StartsWith("https", StringComparison.Ordinal)
                && !context.RedirectUri.StartsWith("http", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Executes a resolved post sign-in redirect decision.
+    /// Throws for malicious (non-local, context-less) return URLs, mirroring the original inline logic.
+    /// </summary>
+    internal static IActionResult ToActionResult(this PostSignInRedirect redirect, PageModel page)
+    {
+        return redirect.Kind switch
+        {
+            PostSignInRedirectKind.Redirect => new RedirectResult(redirect.Url!),
+            PostSignInRedirectKind.LoadingPage => page.LoadingPage(redirect.Url),
+            PostSignInRedirectKind.Home => new RedirectResult("~/"),
+            // user might have clicked on a malicious link - should be logged
+            _ => throw new ArgumentException("invalid return URL")
+        };
     }
 
     /// <summary>
