@@ -26,13 +26,29 @@
         {
             <div class="col col-xl-5 col-lg-6 col-md-12 col-sm-12 col-12">
                 <div class="registration-login-form">
-                    <div class="title h6">Local Account</div>
+                    <div class="title h6">Login</div>
                     <form class="content" asp-page="/Account/Login/Index">
                         <input type="hidden" asp-for="Input.ReturnUrl" />
                         <input type="hidden" asp-for="Input.FrontendReturnUrl" />
 
                         <div class="row">
                             <div class="col col-12 col-xl-12 col-lg-12 col-md-12 col-sm-12">
+                                @if (Model.View.VisibleExternalProviders.Any())
+                                {
+                                    <ul class="list-inline">
+                                        @foreach (var provider in Model.View.VisibleExternalProviders)
+                                        {
+                                            <li class="list-inline-item">
+                                                <a class="btn btn-secondary"
+                                                   asp-page="/ExternalLogin/Challenge"
+                                                   asp-route-scheme="@provider.AuthenticationScheme"
+                                                   asp-route-returnUrl="@Model.Input.ReturnUrl">
+                                                    @provider.DisplayName
+                                                </a>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
                                 <div class="form-group label-floating">
                                     <label class="control-label" asp-for="Input.Email"></label>
                                     <input class="form-control" placeholder="" asp-for="Input.Email" autofocus>
@@ -95,32 +111,6 @@
                             </div>
                         </div>
                     </form>
-                </div>
-            </div>
-        }
-
-        @if (Model.View.VisibleExternalProviders.Any())
-        {
-            <div class="col-sm-4">
-                <div class="card">
-                    <div class="card-header">
-                        <h2>External Account</h2>
-                    </div>
-                    <div class="card-body">
-                        <ul class="list-inline">
-                            @foreach (var provider in Model.View.VisibleExternalProviders)
-                            {
-                                <li class="list-inline-item">
-                                    <a class="btn btn-secondary"
-                                       asp-page="/ExternalLogin/Challenge"
-                                       asp-route-scheme="@provider.AuthenticationScheme"
-                                       asp-route-returnUrl="@Model.Input.ReturnUrl">
-                                        @provider.DisplayName
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                    </div>
                 </div>
             </div>
         }
