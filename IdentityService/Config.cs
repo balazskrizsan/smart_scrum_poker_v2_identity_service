@@ -17,6 +17,7 @@ public static class Config
         new("user.info.read"),
         new("user.quick_register.finish"),
         new("aws.ses"),
+        new("board.jira"),
     ];
 
     public static IEnumerable<ApiResource> ApiResources =>
@@ -32,6 +33,10 @@ public static class Config
         new("ssp_aws_services", "SSP AWS Services")
         {
             Scopes = { "aws.ses" }
+        },
+        new("ssp_board_services", "SSP Board Services")
+        {
+            Scopes = { "board.jira" }
         }
     ];
 
@@ -82,6 +87,14 @@ public static class Config
                 AllowedGrantTypes = GrantTypes.ClientCredentials,
                 AccessTokenLifetime = 3600,
                 AllowedScopes = { "aws.ses" }
+            },
+            new()
+            {
+                ClientId = "smart_scrum_poker_board",
+                ClientSecrets = { new Secret("smart_scrum_poker_board".Sha256()) },
+                AllowedGrantTypes = GrantTypes.ClientCredentials,
+                AccessTokenLifetime = 3600,
+                AllowedScopes = { "board.jira" }
             }
         ];
     }
