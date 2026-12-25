@@ -9,6 +9,7 @@ using IdentityService.Repositories;
 using IdentityService.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -129,6 +130,18 @@ builder.Services.Configure<CookieAuthenticationOptions>(IdentityServerConstants.
     // same posture as the OAuth correlation cookie (which round-trips fine across the Atlassian redirect)
     options.Cookie.SameSite = SameSiteMode.None;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+});
+
+// The nginx ingress terminates TLS and forwards http; without honoring X-Forwarded-Proto
+// Request.Scheme stays http and the Atlassian OAuth handler builds an unregistered
+// http:// redirect_uri. Known networks/proxies must be cleared because the ingress pod IP
+// is not in the default (loopback-only) trusted list, otherwise the headers are ignored.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedHost | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
 builder.WebHost.ConfigureKestrel(options =>
