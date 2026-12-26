@@ -32,7 +32,8 @@ public static class Config
         },
         new("ssp_aws_services", "SSP AWS Services")
         {
-            Scopes = { "aws.ses" }
+            Scopes = { "aws.ses" },
+            ApiSecrets = { new Secret("smart_scrum_poker_aws".Sha256()) }
         },
         new("ssp_board_services", "SSP Board Services")
         {
