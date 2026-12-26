@@ -1,7 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 
 namespace IdentityServer.Services;
@@ -14,29 +12,48 @@ public interface ITokenValidationService
 public class TokenValidationService : ITokenValidationService
 {
     private readonly IConfiguration _configuration;
-    private readonly IConfigurationManager<OpenIdConnectConfiguration> _configurationManager;
+    private readonly HttpClient _httpClient;
 
     public TokenValidationService(IConfiguration configuration)
     {
         _configuration = configuration;
-        var issuerUri = _configuration["IdentityServer:IssuerUri"];
-        _configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(
-            $"{issuerUri}/.well-known/openid-configuration",
-            new OpenIdConnectConfigurationRetriever());
+        var useHttps = string.Equals(configuration["Certificate:UseHttps"], "true",
+            StringComparison.OrdinalIgnoreCase);
+        // Loopback fetch targets this process's own listener. In IDE/dev runs
+        // the listener is HTTPS with a self-signed cert, which must be
+        // accepted; in-cluster it is plain HTTP (TLS terminates at ingress).
+        var handler = new HttpClientHandler();
+        if (useHttps)
+        {
+            handler.ServerCertificateCustomValidationCallback =
+                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
+        }
+        _httpClient = new HttpClient(handler);
     }
 
     public async Task<TokenValidationResult> ValidateTokenAsync(string token, string clientId, Dictionary<string, string>? claimMap = null)
     {
         try
         {
+            // The JWKS is fetched from this pod's OWN loopback listener, not
+            // from the public issuer URL: in the kind CI cluster pod DNS
+            // resolves the public issuer host to the REAL UAT IP, so the
+            // fetched keys would be foreign and signature validation would
+            // always fail (reproduced locally: IDX10503).
             var tokenHandler = new JwtSecurityTokenHandler();
-            var openIdConfig = await _configurationManager.GetConfigurationAsync(CancellationToken.None);
+            var port = _configuration["IdentityServer:Port"];
+            var useHttps = string.Equals(_configuration["Certificate:UseHttps"], "true",
+                StringComparison.OrdinalIgnoreCase);
+            var scheme = useHttps ? "https" : "http";
+            var jwksJson = await _httpClient.GetStringAsync(
+                $"{scheme}://localhost:{port}/.well-known/openid-configuration/jwks");
+            var jwks = new JsonWebKeySet(jwksJson);
 
             var issuerUri = _configuration["IdentityServer:IssuerUri"];
             var validationParameters = new TokenValidationParameters
             {
                 ValidateIssuerSigningKey = true,
-                IssuerSigningKeys = openIdConfig.SigningKeys,
+                IssuerSigningKeys = jwks.Keys,
                 ValidateIssuer = true,
                 ValidIssuer = issuerUri,
                 ValidateAudience = true,
