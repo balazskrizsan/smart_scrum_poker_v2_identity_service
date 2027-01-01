@@ -109,8 +109,12 @@ builder.Services.AddIdentityServer(options =>
     .AddOperationalStore(options => options.ConfigureDbContext = db => db.UseNpgsql(connectionString));
 
 // Atlassian (Jira) external login — endpoints/credentials come from the Atlassian:* config keys
-// (see Services/AtlassianAuthenticationExtensions.cs)
-builder.Services.AddAuthentication().AddAtlassian(builder.Configuration);
+// (see Services/AtlassianAuthenticationExtensions.cs). The optional CI mock provider registers
+// as a SEPARATE scheme ("atlassian-mock", AtlassianMock:* keys); both may be active at once and
+// the login page renders one button per registered scheme, so the e2e suites pick the provider.
+builder.Services.AddAuthentication()
+    .AddAtlassian(builder.Configuration)
+    .AddAtlassian(builder.Configuration, "AtlassianMock", "atlassian-mock", "Login with Atlassian (mock)");
 
 builder.Services.Configure<IdentityServerOptions>(options =>
 {

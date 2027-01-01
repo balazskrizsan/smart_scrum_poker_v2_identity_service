@@ -10,27 +10,45 @@ namespace IdentityService.Services;
 
 /// <summary>
 /// Atlassian OAuth 2.0 (3LO) handler registration for external login.
-/// Endpoints are configurable via the Atlassian:* configuration keys
-/// (env vars use double underscore, e.g. Atlassian__AuthorizationEndpoint);
-/// the hardcoded values are only defaults for the canonical Atlassian endpoints.
+/// Endpoints are configurable via the {configPrefix}:* configuration keys
+/// (env vars use double underscore, e.g. Atlassian__AuthorizationEndpoint /
+/// AtlassianMock__AuthorizationEndpoint); the hardcoded values are only
+/// defaults for the canonical Atlassian endpoints.
+///
+/// Two registrations can coexist: "atlassian" (real, Atlassian:*) and
+/// "atlassian-mock" (CI mock provider, AtlassianMock:*). Each scheme is only
+/// registered when its ClientId/ClientSecret are non-empty, so a deployment
+/// can enable either, both, or neither.
 /// </summary>
 public static class AtlassianAuthenticationExtensions
 {
-    public static AuthenticationBuilder AddAtlassian(this AuthenticationBuilder builder, IConfiguration configuration)
+    public static AuthenticationBuilder AddAtlassian(
+        this AuthenticationBuilder builder,
+        IConfiguration configuration,
+        string configPrefix = "Atlassian",
+        string scheme = "atlassian",
+        string displayName = "Login with Atlassian")
     {
-        var clientId = configuration["Atlassian:ClientId"];
-        var clientSecret = configuration["Atlassian:ClientSecret"];
+        var clientId = configuration[$"{configPrefix}:ClientId"];
+        var clientSecret = configuration[$"{configPrefix}:ClientSecret"];
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
             return builder;
         }
 
-        var callbackPath = configuration["Atlassian:CallbackPath"] ?? "/signin-atlassian";
-        var authorizationEndpoint = configuration["Atlassian:AuthorizationEndpoint"] ?? "https://auth.atlassian.com/authorize";
-        var tokenEndpoint = configuration["Atlassian:TokenEndpoint"] ?? "https://auth.atlassian.com/oauth/token";
-        var userInformationEndpoint = configuration["Atlassian:UserInformationEndpoint"] ?? "https://api.atlassian.com/me";
+        // IsNullOrWhiteSpace-based fallback instead of ??: an empty string in
+        // appsettings.json is not null and would silently shadow the default.
+        string OrDefault(string? configured, string fallback) =>
+            string.IsNullOrWhiteSpace(configured) ? fallback : configured;
 
-        return builder.AddOAuth("atlassian", "Login with Atlassian", options =>
+        // CallbackPath must differ per scheme: the OAuth handler owns its
+        // callback route exclusively, two schemes on the same path collide.
+        var callbackPath = OrDefault(configuration[$"{configPrefix}:CallbackPath"], $"/signin-{scheme}");
+        var authorizationEndpoint = OrDefault(configuration[$"{configPrefix}:AuthorizationEndpoint"], "https://auth.atlassian.com/authorize");
+        var tokenEndpoint = OrDefault(configuration[$"{configPrefix}:TokenEndpoint"], "https://auth.atlassian.com/oauth/token");
+        var userInformationEndpoint = OrDefault(configuration[$"{configPrefix}:UserInformationEndpoint"], "https://api.atlassian.com/me");
+
+        return builder.AddOAuth(scheme, displayName, options =>
         {
             options.ClientId = clientId;
             options.ClientSecret = clientSecret;
@@ -95,8 +113,10 @@ public static class AtlassianAuthenticationExtensions
                                 ? roundtrippedReturnUrl
                                 : "~/";
                         Logger(context.HttpContext).LogInformation("[Atlassian] retrying challenge with prompt={RetryPrompt}", retryPrompt);
+                        // scheme is parameterized: hardcoding "atlassian" would bounce
+                        // the mock scheme's silent-retry through the REAL Atlassian provider
                         context.Response.Redirect(
-                            $"/ExternalLogin/Challenge?scheme=atlassian&returnUrl={Uri.EscapeDataString(returnUrl)}&prompt={retryPrompt}");
+                            $"/ExternalLogin/Challenge?scheme={scheme}&returnUrl={Uri.EscapeDataString(returnUrl)}&prompt={retryPrompt}");
                         context.HandleResponse();
                     }
                     return Task.CompletedTask;
